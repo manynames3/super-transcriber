@@ -14,6 +14,7 @@ The design is intentionally biased toward low fixed cost and simple operations. 
 ```mermaid
 flowchart LR
     user["Person\nAuthenticated user"] --> spa["Container\nReact + Vite SPA\nCloudflare Pages"]
+    user --> android["Container\nKotlin + Jetpack Compose\nAndroid client"]
 
     subgraph aws["AWS account"]
         cognito["Container\nAmazon Cognito\nUser pool + app client"]
@@ -33,6 +34,8 @@ flowchart LR
 
     spa -->|"register / login / verify"| cognito
     spa -->|"Bearer JWT"| api
+    android -->|"register / login / verify"| cognito
+    android -->|"Bearer JWT"| api
     api --> uploadFn
     api --> transcribeFn
     api --> statusFn
@@ -40,6 +43,7 @@ flowchart LR
     api --> deleteFn
 
     spa -->|"PUT presigned URL"| uploads
+    android -->|"PUT presigned URL"| uploads
     uploadFn --> jobs
     uploadFn --> uploads
     transcribeFn --> jobs
@@ -58,12 +62,12 @@ flowchart LR
 
 ## Runtime Flow
 
-1. The user registers or signs in against Cognito from the custom React forms.
-2. The SPA stores the access, ID, and refresh tokens in Zustand memory and sends the access token to the HTTP API as a bearer token.
+1. The user registers or signs in against Cognito from either the React forms or the native Android client.
+2. Each client keeps access, ID, and refresh tokens in memory only and sends the access token to the HTTP API as a bearer token.
 3. `POST /upload-url` checks the active-job cap in DynamoDB, generates a ULID-based job ID, and returns a presigned `PUT` URL for `uploads/{userId}/{jobId}/audio.{ext}`.
-4. The browser uploads the MP3 or M4A file directly to S3 with XHR progress reporting.
+4. The browser uses XHR, while Android streams the MP3 or M4A file directly to S3 with upload progress reporting.
 5. `POST /transcribe` validates S3 key ownership, starts an async Amazon Transcribe job, and creates or updates the DynamoDB job record.
-6. The transcript page polls `GET /job/{jobId}` with exponential backoff. While the job is pending, the API can ask Amazon Transcribe for the live status.
+6. The transcript view on either client polls `GET /job/{jobId}` with exponential backoff. While the job is pending, the API can ask Amazon Transcribe for the live status.
 7. When Transcribe emits a completion event, EventBridge triggers the completion Lambda, which downloads the raw transcript JSON, stores it in the transcript bucket, and updates DynamoDB with final status and word count.
 8. Once the job is completed, `GET /job/{jobId}` returns both the raw transcript JSON and the formatted speaker-labeled transcript text.
 
@@ -74,7 +78,9 @@ flowchart LR
 - `cdk/scripts/build-lambdas.mjs` bundles those handlers with esbuild into `terraform/dist/`.
 - Terraform zips the bundled outputs from `terraform/dist/` into `.artifacts/` and deploys the Lambda functions.
 - `frontend/` builds the static SPA with Vite.
+- `android/` builds the native Kotlin/Jetpack Compose client and reuses the deployed API.
 - `.github/workflows/deploy-frontend.yml` deploys the frontend to Cloudflare Pages.
+- `.github/workflows/android.yml` runs Android unit tests and assembles a debug APK on Android changes.
 - `docs/examples/deploy-aws.workflow.yml` is an optional AWS deploy workflow template that can be copied into `.github/workflows/` after OIDC setup.
 
 ## Key Constraints
@@ -85,3 +91,4 @@ flowchart LR
 - The product is tuned for personal-scale traffic: active jobs are capped at 5 per user and job listings are paged.
 - Speaker diarization is currently configured for two speakers in the request path and UI.
 - Amazon Transcribe availability is an external dependency of the target AWS account.
+- The Android client adds no AWS resources or fixed monthly charges; it is another authenticated client of the same serverless backend.

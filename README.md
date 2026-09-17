@@ -5,6 +5,7 @@ Super Transcriber is a cost-first transcription web app that lets authenticated 
 - **Live demo:** [super-transcriber.pages.dev](https://super-transcriber.pages.dev)
 - **Architecture docs:** [docs/architecture.md](docs/architecture.md)
 - **ADRs:** [docs/adrs/README.md](docs/adrs/README.md)
+- **Android client:** [android/README.md](android/README.md)
 
 ## About
 
@@ -27,6 +28,7 @@ Amazon support couldn't help. No time to reorder. I just needed to hear that pho
 | Area | Technologies |
 |---|---|
 | Frontend | React 18, Vite, TypeScript, Tailwind CSS, shadcn-style UI, Zustand |
+| Mobile | Kotlin, Jetpack Compose, Android SDK, native Activity Result API |
 | Auth | Amazon Cognito User Pool, custom forms, JWT auth, refresh-token retry flow |
 | API | API Gateway HTTP API, Lambda proxy integrations |
 | Compute | AWS Lambda (Node.js 20, `arm64`) |
@@ -44,6 +46,7 @@ Amazon support couldn't help. No time to reorder. I just needed to hear that pho
 - Custom auth without persistent browser token storage: access, ID, and refresh tokens live only in Zustand memory, and the fetch wrapper retries exactly once after a `401` by refreshing the session through Cognito.
 - Cost-aware UX: the client validates `.mp3` and `.m4a` extensions plus header bytes, enforces a 200 MB limit, extracts duration with the Web Audio API, and estimates variable Amazon Transcribe cost before submission.
 - Transcript-focused product UX: polling uses exponential backoff, diarized text is reformatted into speaker sections, large transcripts paginate into 2,500-word chunks, and users can copy or download `.txt` and raw `.json` output.
+- Native mobile client: the Android app reuses the same Cognito/API contract, validates media with Android metadata APIs, streams direct-to-S3 uploads, and preserves the same polling, retry, and export behavior without introducing a second backend.
 
 ## Architecture
 
@@ -72,6 +75,7 @@ docs/       Architecture notes and ADRs
 terraform/  Terraform infrastructure, backend config examples, and packaged artifacts
 cdk/        Lambda TypeScript sources and bundling toolchain
 frontend/   React 18 + Vite single-page app
+android/    Kotlin + Jetpack Compose Android client
 .github/    GitHub Actions workflows
 ```
 
@@ -88,6 +92,7 @@ frontend/   React 18 + Vite single-page app
 - Terraform 1.14+
 - Node.js 20+
 - npm 10+
+- JDK 17 and Android SDK platform 36 for the native client
 - Cloudflare Pages project
 - Optional: GitHub Actions OIDC role if you want to re-enable automated AWS deploys
 
@@ -163,11 +168,23 @@ cd frontend
 npm run dev
 ```
 
+## Android Client
+
+The native Android client is an additional authenticated client of the existing API, not a separate AWS deployment. Configure `android/local.properties` with the Terraform outputs described in [android/README.md](android/README.md), then run:
+
+```bash
+cd android
+./gradlew testDebugUnitTest assembleDebug
+```
+
+The Android build stores no credentials or API configuration in the repository. It adds no AWS resources or fixed monthly charges.
+
 ## Deployment Model
 
 - Infrastructure is deployed from `terraform/`.
 - Lambda source is written in `cdk/lambda/` and bundled into `terraform/dist/` by `cdk/scripts/build-lambdas.mjs`.
 - The frontend is built with Vite and deployed to Cloudflare Pages.
+- The Android client is built as a debug APK by `.github/workflows/android.yml`; release signing and store publication are intentionally separate.
 - The optional AWS GitHub Actions workflow template is stored at `docs/examples/deploy-aws.workflow.yml`. It is intentionally kept outside `.github/workflows/` so GitHub does not execute it automatically in repos that deploy AWS locally.
 
 ## GitHub Actions
@@ -208,6 +225,12 @@ Required repository variables:
 - `VITE_API_BASE_URL`
 - `VITE_COGNITO_CLIENT_ID`
 - `VITE_AWS_REGION`
+
+### Android CI
+
+File: `.github/workflows/android.yml`
+
+On Android changes, this workflow installs the pinned Android SDK platform and build tools, runs the unit tests, and assembles a debug APK. It does not require AWS, Cognito, or Cloudflare credentials.
 
 ## Privacy and Security Notes
 
