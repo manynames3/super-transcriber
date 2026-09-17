@@ -1,6 +1,6 @@
 # Super Transcriber
 
-Super Transcriber is a cost-first transcription web app that lets authenticated users upload MP3 or M4A audio, send it through Amazon Transcribe, and review or export speaker-labeled transcripts from a polished React dashboard. The repository demonstrates a full-stack serverless build: custom Cognito auth, direct browser-to-S3 uploads, a Lambda + DynamoDB API, an EventBridge-driven completion pipeline, Terraform-managed AWS infrastructure, and Cloudflare Pages frontend hosting.
+Super Transcriber is a cost-first audio transcription service with a React/Vite web app and a native Kotlin/Jetpack Compose Android client. Authenticated users upload MP3 or M4A audio, send it through Amazon Transcribe, and review or export speaker-labeled transcripts through the shared service. The repository demonstrates a full-stack serverless build: custom Cognito auth, direct-to-S3 uploads, a Lambda + DynamoDB API, an EventBridge-driven completion pipeline, Terraform-managed AWS infrastructure, and Cloudflare Pages hosting.
 
 - **Live demo:** [super-transcriber.pages.dev](https://super-transcriber.pages.dev)
 - **Architecture docs:** [docs/architecture.md](docs/architecture.md)
